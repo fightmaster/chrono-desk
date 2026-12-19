@@ -298,7 +298,7 @@ Release [0.6.19](docs/releases/0.6.19.md): immediate SSE presenter snapshots,
 bounded slow-client isolation, reconnect/Refresh lifecycle and synthetic
 RFID/sidecar/resource regression coverage.
 
-## Seasonal categories · 0.6.21
+## Seasonal categories · 0.6.22
 
 Set the reference year on the site before downloading a seasonal event.
 For example, the winter season 2026–2027 uses age on December 31, 2027.
