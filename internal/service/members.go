@@ -99,7 +99,9 @@ func CreateMember(ctx context.Context, store *sqlite.Store, eventID string, req 
 				return fmt.Errorf("метка %s уже занята в этом событии", *req.EPC)
 			}
 		}
+		member.CategorySource = "manual"
 		if member.CategoryID == nil {
+			member.CategorySource = "automatic"
 			member.CategoryID, err = resolveCategoryIDForMember(ctx, txStore, member)
 			if err != nil {
 				return err

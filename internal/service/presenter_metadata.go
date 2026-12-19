@@ -46,7 +46,7 @@ func (s *EventService) RefreshPresenterClubs(ctx context.Context, eventID string
 	if err := json.Unmarshal(body, &document); err != nil {
 		return stats, fmt.Errorf("данные клуба не разобраны: %w", err)
 	}
-	if document.SchemaVersion < 1 || document.SchemaVersion > 5 || document.Event.ID != eventID || len(document.Members) > 20000 {
+	if document.SchemaVersion < 1 || document.SchemaVersion > 6 || document.Event.ID != eventID || len(document.Members) > 20000 {
 		return stats, fmt.Errorf("неподдерживаемые данные клуба или другое событие")
 	}
 	clubs := make(map[string]*string)

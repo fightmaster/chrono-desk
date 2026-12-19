@@ -137,6 +137,7 @@ type syncCheckpointCreate struct {
 }
 
 type syncPayload struct {
+	AgeRuleRevision                  int    `json:"age_rule_revision,omitempty"`
 	AssignedStartDualTimeVersion     int    `json:"assigned_start_dual_time_version,omitempty"`
 	CheckpointWindowSelectionVersion int    `json:"checkpoint_window_selection_version,omitempty"`
 	SchemaVersion                    int    `json:"schema_version"`
@@ -191,8 +192,13 @@ func BuildSyncPayloadV3(ctx context.Context, store *sqlite.Store, eventID string
 }
 
 func buildSyncPayload(ctx context.Context, store *sqlite.Store, eventID string, overwrite bool, schemaVersion int, batch *sqlite.ObservationBatch) ([]byte, SyncSummary, error) {
+	event, err := store.GetEvent(ctx, eventID)
+	if err != nil {
+		return nil, SyncSummary{}, err
+	}
 	p := syncPayload{
-		SchemaVersion: schemaVersion, EventID: eventID, Source: "chrono-desk", Overwrite: overwrite,
+		AgeRuleRevision: event.AgeRuleRevision,
+		SchemaVersion:   schemaVersion, EventID: eventID, Source: "chrono-desk", Overwrite: overwrite,
 		RfidLogEdits: []syncRfidLogEdit{}, NewMembers: []syncNewMember{}, MemberEdits: []syncMemberEdit{},
 		ManualResults: []syncManualResult{}, CheckpointEdits: []syncCheckpointEdit{}, EventEdits: []syncEventEdit{}, RaceEdits: []syncRaceEdit{},
 		DeletedManualResults: []syncManualResult{}, CheckpointCreates: []syncCheckpointCreate{}, CheckpointDeletes: []string{},
@@ -251,6 +257,9 @@ func buildSyncPayload(ctx context.Context, store *sqlite.Store, eventID string, 
 			if err != nil {
 				return nil, SyncSummary{}, err
 			}
+		}
+		if event.AgeRuleRevision > 0 && m.CategorySource == "automatic" {
+			m.CategoryID = nil
 		}
 		p.NewMembers = append(p.NewMembers, syncNewMember{
 			LocalID: m.ID, RaceID: m.RaceID, FirstName: m.FirstName, LastName: m.LastName,
@@ -318,7 +327,7 @@ func buildSyncPayload(ctx context.Context, store *sqlite.Store, eventID string, 
 	catDetached := map[string]categoryRacePair{}
 	for _, c := range changes {
 		switch {
-		case c.Entity == "event" && syncEventFields[c.Field]:
+		case event.AgeRuleRevision == 0 && c.Entity == "event" && syncEventFields[c.Field]:
 			putEdit(eventEdits, c.EntityID, c.Field, c.NewValue)
 		case c.Entity == "member" && c.Field == "_manual_finish_deleted":
 			var d struct {

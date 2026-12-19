@@ -318,6 +318,15 @@ func applyValidatedEdit(ctx context.Context, store editTxStore, req EditRequest,
 			}
 		}
 	}
+	if req.Entity == "event" && req.Field == "use_race_date_for_age" {
+		event, err := store.GetEvent(ctx, req.EntityID)
+		if err != nil {
+			return err
+		}
+		if event.AgeRuleRevision > 0 {
+			return fmt.Errorf("измените правило возраста на сайте и обновите мероприятие")
+		}
+	}
 	old, err := store.UpdateEntityField(ctx, spec.table, req.Field, req.EntityID, value)
 	if err != nil {
 		return err
@@ -379,9 +388,6 @@ func maybeRecalculateMemberCategory(ctx context.Context, store memberCategorySto
 	if req.Entity != "member" {
 		return nil
 	}
-	if req.Field == "category_id" && string(req.Value) != "null" {
-		return nil
-	}
 	switch req.Field {
 	case "dob", "gender", "race_id", "category_id":
 	default:
@@ -391,6 +397,24 @@ func maybeRecalculateMemberCategory(ctx context.Context, store memberCategorySto
 	member, err := store.GetMember(ctx, req.EntityID)
 	if err != nil {
 		return err
+	}
+	event, err := store.GetEvent(ctx, member.EventID)
+	if err != nil {
+		return err
+	}
+	if req.Field == "category_id" {
+		source := "manual"
+		if string(req.Value) == "null" {
+			source = "automatic"
+		}
+		if _, err := store.UpdateEntityField(ctx, "members", "category_assignment_source", req.EntityID, source); err != nil {
+			return err
+		}
+		if source == "manual" {
+			return nil
+		}
+	} else if member.CategorySource == "manual" || (event.AgeRuleRevision > 0 && member.CategorySource != "automatic") {
+		return nil
 	}
 	oldCategoryID := member.CategoryID
 	newCategoryID, err := resolveCategoryIDForMember(ctx, store, member)
@@ -412,6 +436,11 @@ func maybeRecalculateMemberCategory(ctx context.Context, store memberCategorySto
 
 	if _, err := store.UpdateEntityField(ctx, "members", "category_id", req.EntityID, newCategoryID); err != nil {
 		return err
+	}
+	// A v6 server derives the category from the journaled inputs. Sending
+	// a second category_id edit would convert it into a judge override.
+	if event.AgeRuleRevision > 0 {
+		return nil
 	}
 	return store.InsertLocalChange(ctx, sqlite.LocalChange{
 		Entity:   "member",
@@ -488,6 +517,17 @@ func ReapplyLocalEdits(ctx context.Context, store editReplayStore) (applied int,
 		return 0, err
 	}
 	for _, c := range changes {
+		if c.Entity == "event" && c.Field == "use_race_date_for_age" {
+			if reader, ok := store.(memberCategoryStore); ok {
+				event, err := reader.GetEvent(ctx, c.EntityID)
+				if err != nil {
+					return applied, err
+				}
+				if event.AgeRuleRevision > 0 {
+					continue
+				}
+			}
+		}
 		if c.Field == "_deleted" && c.Entity == "checkpoint" {
 			// Re-imports resurrect site checkpoints; re-delete what the judge
 			// removed (idempotent — no-op when already absent).
@@ -542,6 +582,15 @@ func ReapplyLocalEdits(ctx context.Context, store editReplayStore) (applied int,
 		}
 		if _, err := store.UpdateEntityField(ctx, spec.table, c.Field, c.EntityID, value); err != nil {
 			continue // entity no longer exists in the export
+		}
+		if c.Entity == "member" && c.Field == "category_id" {
+			source := "manual"
+			if value == nil {
+				source = "automatic"
+			}
+			if _, err := store.UpdateEntityField(ctx, "members", "category_assignment_source", c.EntityID, source); err != nil {
+				return applied, err
+			}
 		}
 		if err := updateStartProvenance(ctx, store, EditRequest{
 			Entity: c.Entity, EntityID: c.EntityID, Field: c.Field,

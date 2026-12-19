@@ -47,7 +47,10 @@ func resolveCategoryID(race domain.Race, event domain.Event, categories []domain
 		return nil, fmt.Errorf("parse race date %q: %w", race.Date, err)
 	}
 
-	age := timing.AgeOnRaceDate(birthDate, raceDate, event.UseRaceDateForAge)
+	if event.AgeReferenceYear != nil && birthDate.After(raceDate) {
+		return nil, nil
+	}
+	age := timing.AgeForEvent(birthDate, raceDate, event.UseRaceDateForAge, event.AgeReferenceYear)
 	sort.Slice(categories, func(left, right int) bool { return categories[left].ID < categories[right].ID })
 
 	for _, category := range categories {

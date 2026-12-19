@@ -36,6 +36,20 @@ type exportEvent struct {
 	Slug              string `json:"slug"`
 	Date              string `json:"date"`
 	UseRaceDateForAge bool   `json:"use_race_date_for_age"`
+	AgeReferenceYear  *int   `json:"age_reference_year,omitempty"`
+	AgeRuleRevision   int    `json:"age_rule_revision,omitempty"`
+}
+
+// A cleared season must travel as an explicit null on v6 backups.
+func (e exportEvent) MarshalJSON() ([]byte, error) {
+	type plain exportEvent
+	if e.AgeRuleRevision == 0 {
+		return json.Marshal(plain(e))
+	}
+	return json.Marshal(struct {
+		plain
+		Year *int `json:"age_reference_year"`
+	}{plain(e), e.AgeReferenceYear})
 }
 
 type exportLap struct {
@@ -94,6 +108,7 @@ type exportMember struct {
 	ID                 string          `json:"id"`
 	EventID            string          `json:"event_id"`
 	RaceID             string          `json:"race_id"`
+	CategorySource     string          `json:"category_assignment_source,omitempty"`
 	CategoryID         *string         `json:"category_id"`
 	Number             *int64          `json:"number"`
 	EPC                *string         `json:"epc"`
@@ -173,8 +188,19 @@ func ParseEventExport(r io.Reader) (*EventExport, error) {
 	// v1: categories[] are only those used by members, no category_races pivot.
 	// v2: categories[] is the full global catalog + a category_races pivot.
 	// v3: event.use_race_date_for_age adds the event-level age rule.
-	if export.SchemaVersion != 1 && export.SchemaVersion != 2 && export.SchemaVersion != 3 && export.SchemaVersion != 4 && export.SchemaVersion != 5 {
-		return nil, fmt.Errorf("unsupported schema_version %d (want 1, 2, 3, 4 or 5)", export.SchemaVersion)
+	if export.SchemaVersion < 1 || export.SchemaVersion > 6 {
+		return nil, fmt.Errorf("unsupported schema_version %d (want 1 through 6)", export.SchemaVersion)
+	}
+	year := export.Event.AgeReferenceYear
+	if (export.SchemaVersion == 6 && export.Event.AgeRuleRevision < 1) ||
+		(export.SchemaVersion < 6 && (year != nil || export.Event.AgeRuleRevision != 0)) ||
+		(year != nil && (*year < 1000 || *year > 9999)) {
+		return nil, fmt.Errorf("invalid age rule for schema_version %d", export.SchemaVersion)
+	}
+	for _, m := range export.Members {
+		if m.CategorySource != "" && (export.SchemaVersion < 6 || (m.CategorySource != "automatic" && m.CategorySource != "manual")) {
+			return nil, fmt.Errorf("invalid category assignment source")
+		}
 	}
 	if err := validateDualExport(&export); err != nil {
 		return nil, err
@@ -214,6 +240,18 @@ func (i *EventImporter) Import(ctx context.Context, export *EventExport) (Import
 	if err != nil {
 		return stats, err
 	}
+	if data.Event.AgeRuleRevision > 0 {
+		data.BeforeCommit = func(local *sqlite.Store, packet bool) error {
+			if !packet && !i.skipLocalReplay {
+				applied, err := ReapplyLocalEdits(ctx, local)
+				if err != nil {
+					return err
+				}
+				stats.LocalEditsReapplied = applied
+			}
+			return refreshSeasonCategories(ctx, local, data.Event)
+		}
+	}
 	packetScopeActive, err := i.store.ApplyEventImport(ctx, data)
 	if err != nil {
 		return stats, err
@@ -229,7 +267,7 @@ func (i *EventImporter) Import(ctx context.Context, export *EventExport) (Import
 	// bypass packet heads and could undo an explicit resolution.
 	// Outside packet issuance, preserve the established local-edits-win policy
 	// unless the caller explicitly requested the site snapshot.
-	if !packetScopeActive && !i.skipLocalReplay {
+	if data.BeforeCommit == nil && !packetScopeActive && !i.skipLocalReplay {
 		applied, err := i.store.ReapplyLocalEdits(ctx)
 		if err != nil {
 			return stats, err
@@ -240,6 +278,45 @@ func (i *EventImporter) Import(ctx context.Context, export *EventExport) (Import
 	return stats, nil
 }
 
+// Recompute after journal replay, including offline arrivals absent from the export.
+func refreshSeasonCategories(ctx context.Context, store *sqlite.Store, event domain.Event) error {
+	members, err := store.ListMembersFullByEvent(ctx, event.ID)
+	if err != nil {
+		return err
+	}
+	races, err := store.ListRaces(ctx, event.ID)
+	if err != nil {
+		return err
+	}
+	byRace := map[string]domain.Race{}
+	groups := map[string][]domain.Category{}
+	for _, r := range races {
+		byRace[r.ID] = r
+		groups[r.ID], err = store.ListRaceCategories(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+	}
+	for _, m := range members {
+		if m.CategorySource != "automatic" {
+			continue
+		}
+		var id *string
+		if m.DOB != nil && *m.DOB != "" && m.Gender != nil && *m.Gender != "" {
+			id, err = resolveCategoryID(byRace[m.RaceID], event, groups[m.RaceID], *m.Gender, *m.DOB)
+			if err != nil {
+				return err
+			}
+		}
+		if !stringPtrEqual(id, m.CategoryID) {
+			if _, err := store.UpdateEntityField(ctx, "members", "category_id", m.ID, id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // buildImportData parses and validates the whole export into domain objects in
 // memory. Every time field is parsed here — before any DB write — so a malformed
 // value aborts the import without leaving a partially-written .chrono.
@@ -248,7 +325,7 @@ func buildImportData(export *EventExport) (sqlite.EventImportData, error) {
 		Event: domain.Event{
 			ID: export.Event.ID, Name: export.Event.Name, Slug: export.Event.Slug,
 			Date: export.Event.Date, Timezone: export.Timezone,
-			UseRaceDateForAge: export.Event.UseRaceDateForAge,
+			AgeReferenceYear: export.Event.AgeReferenceYear, AgeRuleRevision: export.Event.AgeRuleRevision, UseRaceDateForAge: export.Event.UseRaceDateForAge,
 		},
 		Laps:        make([]domain.Lap, 0, len(export.Laps)),
 		Races:       make([]domain.Race, 0, len(export.Races)),
@@ -322,7 +399,7 @@ func buildImportData(export *EventExport) (sqlite.EventImportData, error) {
 			return sqlite.EventImportData{}, fmt.Errorf("member %s finish_time: %w", m.ID, err)
 		}
 		d.Members = append(d.Members, domain.Member{
-			ID: m.ID, EventID: m.EventID, RaceID: m.RaceID, CategoryID: m.CategoryID,
+			ID: m.ID, EventID: m.EventID, RaceID: m.RaceID, CategoryID: m.CategoryID, CategorySource: m.CategorySource,
 			Number: m.Number, EPC: m.EPC, RFID: m.RFID,
 			FirstName: m.FirstName, LastName: m.LastName, Gender: m.Gender, DOB: m.DOB,
 			City: m.City, Team: m.Team, Status: domain.MemberStatus(m.Status),

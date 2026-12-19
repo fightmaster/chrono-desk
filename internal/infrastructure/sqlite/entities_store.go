@@ -192,12 +192,12 @@ func upsertMember(ctx context.Context, ex execer, m domain.Member) error {
 		}
 	}
 	_, err := ex.ExecContext(ctx, `
-		INSERT INTO members (id, event_id, race_id, category_id, number, epc, rfid, first_name, last_name,
+		INSERT INTO members (id, event_id, race_id, category_id, category_assignment_source, number, epc, rfid, first_name, last_name,
 			gender, dob, city, team, status, start_time_ms, start_time_source, start_observation_id,
 			finish_time_ms, clean_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
-			event_id=excluded.event_id, race_id=excluded.race_id, category_id=excluded.category_id,
+			event_id=excluded.event_id, race_id=excluded.race_id, category_id=excluded.category_id, category_assignment_source=excluded.category_assignment_source,
 			number=excluded.number, epc=excluded.epc, rfid=excluded.rfid,
 			first_name=excluded.first_name, last_name=excluded.last_name, gender=excluded.gender,
 			dob=excluded.dob, city=excluded.city, team=excluded.team, status=excluded.status,
@@ -206,7 +206,7 @@ func upsertMember(ctx context.Context, ex execer, m domain.Member) error {
             start_observation_id=CASE WHEN ? THEN excluded.start_observation_id WHEN members.start_time_ms IS excluded.start_time_ms THEN members.start_observation_id ELSE NULL END,
 			finish_time_ms=excluded.finish_time_ms,
 			clean_time=excluded.clean_time`,
-		m.ID, m.EventID, m.RaceID, m.CategoryID, m.Number, m.EPC, m.RFID, m.FirstName, m.LastName,
+		m.ID, m.EventID, m.RaceID, m.CategoryID, m.CategorySource, m.Number, m.EPC, m.RFID, m.FirstName, m.LastName,
 		m.Gender, m.DOB, m.City, m.Team, int(m.Status), m.StartTimeMs, importedStartSource(m), nullableObservation(m.StartObservationID), m.FinishTimeMs, m.CleanTime, m.StartProvenancePresent, m.StartProvenancePresent)
 	if err != nil {
 		return fmt.Errorf("upsert member %s: %w", m.ID, err)
@@ -253,15 +253,17 @@ func upsertRfidLogs(ctx context.Context, tx *sql.Tx, logs []domain.RfidLog) erro
 
 // EventImportData is a fully-parsed event export, ready to apply atomically.
 type EventImportData struct {
-	ClubOwners  map[string]*string
-	Clubs       map[string]*string
-	Event       domain.Event
-	Laps        []domain.Lap
-	Races       []domain.Race
-	Categories  []domain.Category
-	Checkpoints []domain.Checkpoint
-	Members     []domain.Member
-	RfidLogs    []domain.RfidLog
+	// BeforeCommit reconciles age assignments with the imported rule and local journal.
+	BeforeCommit func(*Store, bool) error
+	ClubOwners   map[string]*string
+	Clubs        map[string]*string
+	Event        domain.Event
+	Laps         []domain.Lap
+	Races        []domain.Race
+	Categories   []domain.Category
+	Checkpoints  []domain.Checkpoint
+	Members      []domain.Member
+	RfidLogs     []domain.RfidLog
 	// CategoryRaces is the race↔category pivot from the export. It REPLACES the
 	// event's pivot (site is the source of truth); local attach/detach edits are
 	// replayed on top afterwards. Nil means the export carried no pivot (a
@@ -328,6 +330,11 @@ func (s *Store) ApplyEventImport(ctx context.Context, d EventImportData) (bool, 
 	}
 	for _, m := range d.Members {
 		if packetScopeExists {
+			if d.Event.AgeRuleRevision > 0 {
+				if _, err := tx.ExecContext(ctx, "UPDATE members SET category_assignment_source=?, category_id=? WHERE event_id=? AND id=?", m.CategorySource, m.CategoryID, m.EventID, m.ID); err != nil {
+					return true, err
+				}
+			}
 			if err := updateImportedMemberTiming(ctx, tx.Tx, m); err != nil {
 				return packetScopeExists, err
 			}
@@ -340,6 +347,12 @@ func (s *Store) ApplyEventImport(ctx context.Context, d EventImportData) (bool, 
 	}
 	if err := upsertRfidLogs(ctx, tx.Tx, d.RfidLogs); err != nil {
 		return packetScopeExists, err
+	}
+	if d.BeforeCommit != nil {
+		local := &Store{db: tx, root: s.root, tx: tx.Tx, finishDirty: new(bool), finishChanges: s.finishChanges}
+		if err := d.BeforeCommit(local, packetScopeExists); err != nil {
+			return packetScopeExists, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return packetScopeExists, err

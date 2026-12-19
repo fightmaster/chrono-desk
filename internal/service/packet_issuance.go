@@ -148,7 +148,7 @@ func (r *PacketIssuanceReceiver) receiveOne(ctx context.Context, store *sqlite.S
 					}
 				}
 				categoryID := existingMember.CategoryID
-				if !reflect.DeepEqual(change.Before.Person, change.After.Person) || change.Before.RaceID != change.After.RaceID {
+				if existingMember.CategorySource != "manual" && (!reflect.DeepEqual(change.Before.Person, change.After.Person) || change.Before.RaceID != change.After.RaceID) {
 					member := packetMember(change.After)
 					categoryID, err = resolveCategoryIDForMember(ctx, txStore, member)
 					if err != nil {

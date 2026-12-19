@@ -20,6 +20,9 @@ func migrate(db *sql.DB) error {
 	if err := relaxResultsCheckpointNotNull(db); err != nil {
 		return err
 	}
+	if err := addSeasonAgeColumns(db); err != nil {
+		return err
+	}
 	if err := addEventUseRaceDateForAge(db); err != nil {
 		return err
 	}
@@ -259,7 +262,7 @@ func addProjectionRevisionFence(db *sql.DB) error {
 	for _, set := range []triggerSet{
 		{
 			table: "events", revision: "config_revision", eventColumn: "id",
-			updateWhen: columnsChanged("id", "name", "slug", "date", "timezone", "use_race_date_for_age"),
+			updateWhen: columnsChanged("id", "name", "slug", "date", "timezone", "use_race_date_for_age", "age_reference_year", "age_rule_revision"),
 		},
 		{
 			table: "races", revision: "config_revision",
@@ -502,6 +505,25 @@ func relaxResultsCheckpointNotNull(db *sql.DB) error {
 		if _, err := db.Exec(stmt); err != nil {
 			_, _ = db.Exec(`ROLLBACK`)
 			return fmt.Errorf("relax results.checkpoint_id (%q): %w", stmt[:min(40, len(stmt))], err)
+		}
+	}
+	return nil
+}
+
+func addSeasonAgeColumns(db *sql.DB) error {
+	for _, column := range []struct{ table, name, definition string }{
+		{"events", "age_reference_year", "INTEGER"},
+		{"events", "age_rule_revision", "INTEGER NOT NULL DEFAULT 0"},
+		{"members", "category_assignment_source", "TEXT"},
+	} {
+		var count int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", column.table, column.name).Scan(&count); err != nil {
+			return err
+		}
+		if count == 0 {
+			if _, err := db.Exec("ALTER TABLE " + column.table + " ADD COLUMN " + column.name + " " + column.definition); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

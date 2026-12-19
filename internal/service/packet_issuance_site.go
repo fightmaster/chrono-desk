@@ -170,7 +170,11 @@ func SyncPacketOperations(ctx context.Context, events *EventService, eventID str
 			}
 			return result, nil
 		}
-		receipts, err := PushPacketOperations(ctx, state.APIBaseURL, state.Credential, operations)
+		event, err := store.GetEvent(ctx, eventID)
+		if err != nil {
+			return result, err
+		}
+		receipts, err := pushPacketOperations(ctx, state.APIBaseURL, state.Credential, operations, event.AgeRuleRevision)
 		if err != nil {
 			return result, err
 		}
@@ -334,13 +338,18 @@ func FetchPacketBootstrap(ctx context.Context, descriptor PacketRelayDescriptor,
 }
 
 func PushPacketOperations(ctx context.Context, apiBaseURL, credential string, operations []packetissuance.Operation) ([]packetissuance.Receipt, error) {
+	return pushPacketOperations(ctx, apiBaseURL, credential, operations, 0)
+}
+
+func pushPacketOperations(ctx context.Context, apiBaseURL, credential string, operations []packetissuance.Operation, revision int) ([]packetissuance.Receipt, error) {
 	if len(operations) < 1 || len(operations) > 64 {
 		return nil, errors.New("invalid packet operation batch")
 	}
 	payload, err := json.Marshal(struct {
-		SchemaVersion int                        `json:"schemaVersion"`
-		Operations    []packetissuance.Operation `json:"operations"`
-	}{SchemaVersion: 1, Operations: operations})
+		SchemaVersion   int                        `json:"schemaVersion"`
+		AgeRuleRevision int                        `json:"ageRuleRevision,omitempty"`
+		Operations      []packetissuance.Operation `json:"operations"`
+	}{SchemaVersion: 1, Operations: operations, AgeRuleRevision: revision})
 	if err != nil || len(payload) > 1<<20 {
 		return nil, errors.New("invalid packet operation batch")
 	}

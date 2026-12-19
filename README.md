@@ -32,7 +32,7 @@ per event.
 | run5-stopwatch | Cordova | Offline stopwatch / manual finish-order capture | `~/projects/run5-stopwatch` |
 | RaceTorchApp | Go + Wails | Finish-camera photo processing (future integration) | `~/GolandProjects/RaceTorchApp` |
 
-chrono-desk and rfid-sync use the same immutable `timing-core` release for
+chrono-desk and rfid-sync use the same `timing-core` contracts for
 checkpoint eligibility, member-time projection, outcome materialization and
 ranking. Each application retains only its storage/transaction adapter. TCP
 ingest uses the shared `rfid-core` module.
@@ -297,3 +297,12 @@ new timing settings. Unknown old personal starts require confirmation.
 Release [0.6.19](docs/releases/0.6.19.md): immediate SSE presenter snapshots,
 bounded slow-client isolation, reconnect/Refresh lifecycle and synthetic
 RFID/sidecar/resource regression coverage.
+
+## Seasonal categories · 0.6.21
+
+Set the reference year on the site before downloading a seasonal event.
+For example, the winter season 2026–2027 uses age on December 31, 2027.
+After a rule change reload the event preserving local edits, then retry sync.
+See [the v6 contract](docs/event-export-format.md#seasonal-age-rule-v6-chr-age-002).
+This release uses timing-core v0.14.0 for age calculations. It keeps the same
+ranking and checkpoint contracts as v0.13.0.

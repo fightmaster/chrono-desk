@@ -49,7 +49,7 @@ func (s *Store) GetRace(ctx context.Context, raceID string) (domain.Race, error)
 
 func (s *Store) ListMembersByRace(ctx context.Context, raceID string) ([]domain.Member, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, event_id, race_id, category_id, number, epc, rfid, first_name, last_name,
+		SELECT id, event_id, race_id, category_id, COALESCE(category_assignment_source,''), number, epc, rfid, first_name, last_name,
 			gender, dob, city, team, status, start_time_ms, finish_time_ms, clean_time, start_time_source, COALESCE(start_observation_id,''), chip_start_time_ms, chip_start_source, COALESCE(chip_start_observation_id,''),
             (SELECT club FROM member_club_metadata c WHERE c.member_id=members.id AND c.event_id=members.event_id)
 		FROM members WHERE race_id = ? ORDER BY id`, raceID)
@@ -62,7 +62,7 @@ func (s *Store) ListMembersByRace(ctx context.Context, raceID string) ([]domain.
 	for rows.Next() {
 		var m domain.Member
 		var status int
-		if err := rows.Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.Number, &m.EPC, &m.RFID,
+		if err := rows.Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.CategorySource, &m.Number, &m.EPC, &m.RFID,
 			&m.FirstName, &m.LastName, &m.Gender, &m.DOB, &m.City, &m.Team, &status,
 			&m.StartTimeMs, &m.FinishTimeMs, &m.CleanTime, &m.StartTimeSource, &m.StartObservationID, &m.ChipStartTimeMs, &m.ChipStartSource, &m.ChipStartObservationID, &m.Club); err != nil {
 			return nil, err
@@ -169,11 +169,11 @@ func (s *Store) GetMember(ctx context.Context, memberID string) (domain.Member, 
 	var m domain.Member
 	var status int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, event_id, race_id, category_id, number, epc, rfid, first_name, last_name,
+		SELECT id, event_id, race_id, category_id, COALESCE(category_assignment_source,''), number, epc, rfid, first_name, last_name,
 			gender, dob, city, team, status, start_time_ms, finish_time_ms, clean_time, start_time_source, COALESCE(start_observation_id,''), chip_start_time_ms, chip_start_source, COALESCE(chip_start_observation_id,''),
             (SELECT club FROM member_club_metadata c WHERE c.member_id=members.id AND c.event_id=members.event_id)
 		FROM members WHERE id = ?`, memberID).
-		Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.Number, &m.EPC, &m.RFID,
+		Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.CategorySource, &m.Number, &m.EPC, &m.RFID,
 			&m.FirstName, &m.LastName, &m.Gender, &m.DOB, &m.City, &m.Team, &status,
 			&m.StartTimeMs, &m.FinishTimeMs, &m.CleanTime, &m.StartTimeSource, &m.StartObservationID, &m.ChipStartTimeMs, &m.ChipStartSource, &m.ChipStartObservationID, &m.Club)
 	if err != nil {
@@ -295,7 +295,7 @@ func (s *Store) ListLaps(ctx context.Context) ([]domain.Lap, error) {
 
 func (s *Store) ListMembersFullByEvent(ctx context.Context, eventID string) ([]domain.Member, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, event_id, race_id, category_id, number, epc, rfid, first_name, last_name,
+		SELECT id, event_id, race_id, category_id, COALESCE(category_assignment_source,''), number, epc, rfid, first_name, last_name,
 			gender, dob, city, team, status, start_time_ms, finish_time_ms, clean_time, start_time_source, COALESCE(start_observation_id,''), chip_start_time_ms, chip_start_source, COALESCE(chip_start_observation_id,''),
             (SELECT club FROM member_club_metadata c WHERE c.member_id=members.id AND c.event_id=members.event_id)
 		FROM members WHERE event_id = ? ORDER BY id`, eventID)
@@ -308,7 +308,7 @@ func (s *Store) ListMembersFullByEvent(ctx context.Context, eventID string) ([]d
 	for rows.Next() {
 		var m domain.Member
 		var status int
-		if err := rows.Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.Number, &m.EPC, &m.RFID,
+		if err := rows.Scan(&m.ID, &m.EventID, &m.RaceID, &m.CategoryID, &m.CategorySource, &m.Number, &m.EPC, &m.RFID,
 			&m.FirstName, &m.LastName, &m.Gender, &m.DOB, &m.City, &m.Team, &status,
 			&m.StartTimeMs, &m.FinishTimeMs, &m.CleanTime, &m.StartTimeSource, &m.StartObservationID, &m.ChipStartTimeMs, &m.ChipStartSource, &m.ChipStartObservationID, &m.Club); err != nil {
 			return nil, err

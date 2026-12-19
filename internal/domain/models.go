@@ -50,6 +50,8 @@ type Event struct {
 	Date              string // ISO date (YYYY-MM-DD)
 	Timezone          string // IANA zone of the venue (from the export)
 	UseRaceDateForAge bool
+	AgeReferenceYear  *int
+	AgeRuleRevision   int
 }
 
 type Lap struct {
@@ -110,6 +112,7 @@ type Member struct {
 	EventID                string
 	RaceID                 string
 	CategoryID             *string
+	CategorySource         string
 	Number                 *int64 // bib
 	EPC                    *string
 	RFID                   *string

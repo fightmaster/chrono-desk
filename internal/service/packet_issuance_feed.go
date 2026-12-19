@@ -337,7 +337,18 @@ func applyPacketFeedPlans(ctx context.Context, store *sqlite.Store, eventID stri
 			continue
 		}
 		member := packetMember(*plan.after)
-		categoryID, err := resolveCategoryIDForMember(ctx, store, member)
+		var categoryID *string
+		if plan.before.Found {
+			existing, err := store.GetMember(ctx, member.ID)
+			if err != nil {
+				return err
+			}
+			member.CategorySource = existing.CategorySource
+			categoryID = existing.CategoryID
+		}
+		if member.CategorySource != "manual" {
+			categoryID, err = resolveCategoryIDForMember(ctx, store, member)
+		}
 		if err != nil {
 			return fmt.Errorf("resolve packet category %s: %w", plan.change.RegistrationID, err)
 		}

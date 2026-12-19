@@ -834,7 +834,7 @@ func (s *Store) InsertPacketRegistration(ctx context.Context, row packetissuance
 }
 
 func packetRegistrationMember(row packetissuance.Registration, categoryID *string) domain.Member {
-	member := domain.Member{ID: row.ID, EventID: row.EventID, RaceID: row.RaceID, CategoryID: categoryID}
+	member := domain.Member{ID: row.ID, EventID: row.EventID, RaceID: row.RaceID, CategoryID: categoryID, CategorySource: "automatic"}
 	if number, err := strconv.ParseInt(row.Bib, 10, 64); err == nil && row.Bib != "" {
 		member.Number = &number
 	}

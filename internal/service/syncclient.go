@@ -286,6 +286,9 @@ func syncURL(baseURL, eventID string) (string, error) {
 func summaryError(body []byte) string {
 	var m map[string]any
 	if json.Unmarshal(body, &m) == nil {
+		if m["error"] == "age_rule_refresh_required" {
+			return "Правило возраста изменилось. Загрузите мероприятие с сайта с сохранением локальных правок и повторите отправку."
+		}
 		for _, k := range []string{"error", "message"} {
 			if v, ok := m[k].(string); ok && v != "" {
 				return v

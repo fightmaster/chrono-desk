@@ -32,7 +32,7 @@ func BuildEventExport(ctx context.Context, store *sqlite.Store, eventID string) 
 		Timezone:      event.Timezone,
 		Event: exportEvent{
 			ID: event.ID, Name: event.Name, Slug: event.Slug, Date: event.Date,
-			UseRaceDateForAge: event.UseRaceDateForAge,
+			AgeReferenceYear: event.AgeReferenceYear, AgeRuleRevision: event.AgeRuleRevision, UseRaceDateForAge: event.UseRaceDateForAge,
 		},
 		Laps:          []exportLap{},
 		Races:         []exportRace{},
@@ -66,7 +66,10 @@ func BuildEventExport(ctx context.Context, store *sqlite.Store, eventID string) 
 	for _, member := range members {
 		extended = extended || member.StartTimeMs != nil && (member.StartTimeSource == domain.StartTimeSourceObservation || member.StartTimeSource == domain.StartTimeSourceRaceDefault)
 	}
-	if extended {
+	if event.AgeRuleRevision > 0 {
+		extended = true
+		export.SchemaVersion = 6
+	} else if extended {
 		export.SchemaVersion = 5
 	}
 	for _, r := range races {
@@ -130,6 +133,9 @@ func BuildEventExport(ctx context.Context, store *sqlite.Store, eventID string) 
 			StartTime: msToISO(m.StartTimeMs), FinishTime: msToISO(m.FinishTimeMs), CleanTime: m.CleanTime,
 			StartTimeSource: exportedSource(m.StartTimeSource, extended), StartObservationID: exportedObservation(m.StartObservationID, extended),
 		})
+		if event.AgeRuleRevision > 0 {
+			export.Members[len(export.Members)-1].CategorySource = m.CategorySource
+		}
 		if owner, known := owners[m.ID]; known {
 			encoded, err := json.Marshal(owner)
 			if err != nil {

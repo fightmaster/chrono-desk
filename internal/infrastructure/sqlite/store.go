@@ -163,14 +163,19 @@ func (s *Store) UpsertEvent(ctx context.Context, e domain.Event) error {
 }
 
 func upsertEvent(ctx context.Context, ex execer, e domain.Event) error {
-	_, err := ex.ExecContext(ctx, `
-		INSERT INTO events (id, name, slug, date, timezone, use_race_date_for_age) VALUES (?, ?, ?, ?, ?, ?)
+	result, err := ex.ExecContext(ctx, `
+		INSERT INTO events (id, name, slug, date, timezone, use_race_date_for_age, age_reference_year, age_rule_revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name=excluded.name, slug=excluded.slug, date=excluded.date,
-			timezone=excluded.timezone, use_race_date_for_age=excluded.use_race_date_for_age`,
-		e.ID, e.Name, e.Slug, e.Date, e.Timezone, e.UseRaceDateForAge)
+			timezone=excluded.timezone, use_race_date_for_age=excluded.use_race_date_for_age,
+            age_reference_year=excluded.age_reference_year, age_rule_revision=excluded.age_rule_revision
+        WHERE excluded.age_rule_revision >= events.age_rule_revision`,
+		e.ID, e.Name, e.Slug, e.Date, e.Timezone, e.UseRaceDateForAge, e.AgeReferenceYear, e.AgeRuleRevision)
 	if err != nil {
 		return fmt.Errorf("upsert event %s: %w", e.ID, err)
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("устаревшая настройка возраста, загрузите актуальное мероприятие")
 	}
 	return nil
 }
@@ -178,8 +183,8 @@ func upsertEvent(ctx context.Context, ex execer, e domain.Event) error {
 func (s *Store) GetEvent(ctx context.Context, id string) (domain.Event, error) {
 	var e domain.Event
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, name, slug, date, timezone, use_race_date_for_age FROM events WHERE id = ?`, id).
-		Scan(&e.ID, &e.Name, &e.Slug, &e.Date, &e.Timezone, &e.UseRaceDateForAge)
+		`SELECT id, name, slug, date, timezone, use_race_date_for_age, age_reference_year, age_rule_revision FROM events WHERE id = ?`, id).
+		Scan(&e.ID, &e.Name, &e.Slug, &e.Date, &e.Timezone, &e.UseRaceDateForAge, &e.AgeReferenceYear, &e.AgeRuleRevision)
 	if err != nil {
 		return domain.Event{}, fmt.Errorf("get event %s: %w", id, err)
 	}
@@ -190,8 +195,8 @@ func (s *Store) GetEvent(ctx context.Context, id string) (domain.Event, error) {
 func (s *Store) FirstEvent(ctx context.Context) (domain.Event, error) {
 	var e domain.Event
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, name, slug, date, timezone, use_race_date_for_age FROM events LIMIT 1`).
-		Scan(&e.ID, &e.Name, &e.Slug, &e.Date, &e.Timezone, &e.UseRaceDateForAge)
+		`SELECT id, name, slug, date, timezone, use_race_date_for_age, age_reference_year, age_rule_revision FROM events LIMIT 1`).
+		Scan(&e.ID, &e.Name, &e.Slug, &e.Date, &e.Timezone, &e.UseRaceDateForAge, &e.AgeReferenceYear, &e.AgeRuleRevision)
 	if err != nil {
 		return domain.Event{}, fmt.Errorf("read event header: %w", err)
 	}

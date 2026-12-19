@@ -7,7 +7,9 @@ CREATE TABLE IF NOT EXISTS events (
     slug                  TEXT NOT NULL DEFAULT '',
     date                  TEXT NOT NULL DEFAULT '',
     timezone              TEXT NOT NULL DEFAULT '', -- IANA zone from the export; default for Feibot CSV import
-    use_race_date_for_age INTEGER NOT NULL DEFAULT 0
+    use_race_date_for_age INTEGER NOT NULL DEFAULT 0,
+    age_reference_year INTEGER,
+    age_rule_revision INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS laps (
@@ -76,6 +78,7 @@ CREATE TABLE IF NOT EXISTS members (
     event_id       TEXT NOT NULL REFERENCES events(id),
     race_id        TEXT NOT NULL REFERENCES races(id),
     category_id    TEXT REFERENCES categories(id),
+    category_assignment_source TEXT,
     number         INTEGER,
     epc            TEXT,
     rfid           TEXT,

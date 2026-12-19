@@ -103,7 +103,7 @@ func ResolvePacketConflict(ctx context.Context, events *EventService, eventID, o
 					return err
 				}
 				categoryID := member.CategoryID
-				if !reflect.DeepEqual(change.Before.Person, change.After.Person) {
+				if member.CategorySource != "manual" && (!reflect.DeepEqual(change.Before.Person, change.After.Person) || change.Before.RaceID != change.After.RaceID) {
 					categoryID, err = resolveCategoryIDForMember(ctx, txStore, packetMember(change.After))
 					if err != nil {
 						return err

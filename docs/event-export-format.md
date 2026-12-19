@@ -254,3 +254,20 @@ an isolated actual Laravel fixture with synthetic data when
 `RUN5_ISSUANCE_FIXTURE_ROOT` names the RUN5 source checkout. It proves lost-reply
 restart/backoff, UUID/origin retention, edit-before-move, creation-before-Club,
 native edits, reverse site corrections and no generic echo/raw timing writes.
+
+## Seasonal age rule (v6, CHR-AGE-002)
+
+V6 includes all required v5 fields. The site owns event.age_reference_year
+(integer 1000–9999 or null), event.age_rule_revision (positive integer) and
+members[].category_assignment_source (automatic, manual or unknown/null).
+A supplied year takes precedence over both previous modes. Age equals the
+reference year minus birth year. A reset keeps v6 with an explicit null year.
+Older exports cannot replace a newer revision. Import replays pending edits
+and recalculates automatic groups, including local arrivals, before commit.
+Event settings show the rule read-only. Re-download after a site change.
+
+Push age_rule_revision with registration changes. For automatic arrivals send
+category_id=null, and journal only explicit category commands on v6. Packet
+relay batches carry ageRuleRevision outside hashed operations. On HTTP 409
+age_rule_refresh_required keep pending work and refresh the event before retry.
+Older files keep the existing v1–5 import and v3–5 export modes.

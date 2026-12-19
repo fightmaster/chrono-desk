@@ -44,6 +44,8 @@ type EventInfo struct {
 	RaceCount         int    `json:"race_count"`
 	MemberCount       int    `json:"member_count"`
 	UseRaceDateForAge bool   `json:"use_race_date_for_age"`
+	AgeReferenceYear  *int   `json:"age_reference_year,omitempty"`
+	AgeRuleRevision   int    `json:"age_rule_revision,omitempty"`
 }
 
 // Open returns the store for an existing event file.
@@ -163,7 +165,7 @@ func (s *EventService) List(ctx context.Context) ([]EventInfo, error) {
 			if err != nil {
 				return err
 			}
-			info = EventInfo{ID: event.ID, Name: event.Name, Date: event.Date, Timezone: event.Timezone, File: id + ".chrono", RaceCount: raceCount, MemberCount: memberCount, UseRaceDateForAge: event.UseRaceDateForAge}
+			info = EventInfo{ID: event.ID, Name: event.Name, Date: event.Date, Timezone: event.Timezone, File: id + ".chrono", RaceCount: raceCount, MemberCount: memberCount, AgeReferenceYear: event.AgeReferenceYear, AgeRuleRevision: event.AgeRuleRevision, UseRaceDateForAge: event.UseRaceDateForAge}
 			return nil
 		})
 		if err != nil {

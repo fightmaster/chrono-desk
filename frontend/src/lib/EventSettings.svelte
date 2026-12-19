@@ -127,6 +127,16 @@
   <div class="cards">
     <div class="card">
       <div class="ctitle mb">Возрастные категории</div>
+      {#if event?.age_rule_revision}
+        <p class="faint age-sub">
+          {#if event.age_reference_year}
+            Возраст на 31 декабря {event.age_reference_year} года для всех дистанций.
+          {:else}
+            {event.use_race_date_for_age ? 'Возраст на дату забега.' : 'Возраст по году забега.'}
+          {/if}
+          Настройку меняет организатор на сайте. После изменения загрузите мероприятие заново с сохранением локальных правок.
+        </p>
+      {:else}
       <p class="faint age-sub">По умолчанию возраст считается только по году рождения. Включите режим даты забега, если организатор требует учитывать полный день рождения на дату старта.</p>
       <label class="toggle-row">
         <input type="checkbox" bind:checked={useRaceDateForAge}/>
@@ -138,6 +148,7 @@
         </button>
         <span class="faint age-hint">Используется при автоназначении возрастной группы у новых участников и при пересчёте группы после правки пола, даты рождения или дистанции.</span>
       </div>
+      {/if}
     </div>
 
     <!-- Recount -->
